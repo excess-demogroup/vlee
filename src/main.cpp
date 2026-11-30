@@ -169,35 +169,6 @@ Matrix4x4 getCubemapViewMatrix(D3DCUBEMAP_FACES face)
 	return view;
 }
 
-Matrix4x4 calcPlaneMatrix(Vector3 &v0, Vector3 &v1, Vector3 &v2)
-{
-	Vector3 a = v0 - v1;
-	Vector3 b = v2 - v0;
-	Vector3 n = cross(b, a);
-
-	Matrix4x4 ret;
-	ret._11 = a.x;
-	ret._12 = a.y;
-	ret._13 = a.z;
-	ret._14 = 0;
-
-	ret._21 = b.x;
-	ret._22 = b.y;
-	ret._23 = b.z;
-	ret._24 = 0;
-
-	ret._31 = n.x;
-	ret._32 = n.y;
-	ret._33 = n.z;
-	ret._34 = 0;
-
-	ret._41 = v0.x;
-	ret._42 = v0.y;
-	ret._43 = v0.z;
-	ret._44 = 0;
-	return ret;
-}
-
 void normalizePlane(float plane[4])
 {
 	float mag = sqrt(plane[0] * plane[0] +
@@ -324,6 +295,20 @@ std::vector<std::vector<Vector3> > loadSpheres(const char *path)
 	return ret;
 }
 
+Surface loadSurface(renderer::Device &device, std::string fileName)
+{
+	D3DXIMAGE_INFO srcInfo;
+	core::d3dErr(D3DXGetImageInfoFromFile(fileName.c_str(), &srcInfo));
+
+	IDirect3DSurface9 *surface = NULL;
+	core::d3dErr(device->CreateOffscreenPlainSurface(srcInfo.Width, srcInfo.Height, D3DFMT_A8R8G8B8, D3DPOOL_SCRATCH, &surface, NULL));
+	core::d3dErr(D3DXLoadSurfaceFromFile(surface, NULL, NULL, fileName.c_str(), NULL, D3DX_FILTER_NONE, NULL, NULL));
+
+	Surface surface_wrapper;
+	surface_wrapper.attachRef(surface);
+	return surface_wrapper;
+}
+
 extern "C" _declspec(dllexport) DWORD NvOptimusEnablement = 0x00000001;
 
 int main(int argc, char *argv[])
@@ -434,67 +419,56 @@ int main(int argc, char *argv[])
 
 		const sync_track *partTrack = sync_get_track(rocket, "part");
 
-		const sync_track *cameraDistanceTrack   = sync_get_track(rocket, "cam.dist");
-		const sync_track *cameraTimeTrack       = sync_get_track(rocket, "cam.time");
-		const sync_track *cameraXTrack          = sync_get_track(rocket, "cam.x");
-		const sync_track *cameraYTrack          = sync_get_track(rocket, "cam.y");
-		const sync_track *cameraZTrack          = sync_get_track(rocket, "cam.z");
-		const sync_track *cameraAtXTrack        = sync_get_track(rocket, "cam.at.x");
-		const sync_track *cameraAtYTrack        = sync_get_track(rocket, "cam.at.y");
-		const sync_track *cameraAtZTrack        = sync_get_track(rocket, "cam.at.z");
-		const sync_track *cameraRollTrack       = sync_get_track(rocket, "cam.roll");
-		const sync_track *cameraOffsetTrack     = sync_get_track(rocket, "cam.offset");
-		const sync_track *cameraIndexTrack      = sync_get_track(rocket, "cam.index");
-		const sync_track *cameraShakeAmtTrack   = sync_get_track(rocket, "cam.shake.amt");
-		const sync_track *cameraShakeSpeedTrack = sync_get_track(rocket, "cam.shake.speed");
-
-		const sync_track *planeMoveTrack = sync_get_track(rocket, "plane.move");
-		const sync_track *planeSizeTrack = sync_get_track(rocket, "plane.size");
-		const sync_track *planeRotTrack = sync_get_track(rocket, "plane.rot");
-		const sync_track *planeShapeTrack = sync_get_track(rocket, "plane.shape");
-		const sync_track *planeStrokeTrack = sync_get_track(rocket, "plane.stroke");
-		const sync_track *planeGreetingsTrack = sync_get_track(rocket, "plane.greet");
-		const sync_track *planeTimeTrack = sync_get_track(rocket, "plane.time");
-		const sync_track *planeFadeTrack = sync_get_track(rocket, "plane.fade");
-		const sync_track *planeOverbrightTrack = sync_get_track(rocket, "plane.overbright");
-		const sync_track *planeCountTrack = sync_get_track(rocket, "plane.count");
-		const sync_track *planeOffsXTrack = sync_get_track(rocket, "plane.offs.x");
-		const sync_track *planeOffsYTrack = sync_get_track(rocket, "plane.offs.y");
-		const sync_track *planeOffsZTrack = sync_get_track(rocket, "plane.offs.z");
+		const sync_track *cameraIndexTrack      = sync_get_track(rocket, "camera:index");
+		const sync_track *cameraDistanceTrack   = sync_get_track(rocket, "camera:dist");
+		const sync_track *cameraTimeTrack       = sync_get_track(rocket, "camera:time");
+		const sync_track *cameraXTrack          = sync_get_track(rocket, "camera:pos.x");
+		const sync_track *cameraYTrack          = sync_get_track(rocket, "camera:pos.y");
+		const sync_track *cameraZTrack          = sync_get_track(rocket, "camera:pos.z");
+		const sync_track *cameraAtXTrack        = sync_get_track(rocket, "camera:target.x");
+		const sync_track *cameraAtYTrack        = sync_get_track(rocket, "camera:target.y");
+		const sync_track *cameraAtZTrack        = sync_get_track(rocket, "camera:target.z");
+		const sync_track *cameraRollTrack       = sync_get_track(rocket, "camera:roll");
+		const sync_track *cameraOffsetTrack     = sync_get_track(rocket, "camera:offset");
+		const sync_track *cameraShakeAmtTrack   = sync_get_track(rocket, "camera:shake.amt");
+		const sync_track *cameraShakeSpeedTrack = sync_get_track(rocket, "camera:shake.speed");
+		const sync_track *cameraFovTrack        = sync_get_track(rocket, "camera:fov");
 
 
-		const sync_track *colorMapFadeTrack    = sync_get_track(rocket, "cm.fade");
-		const sync_track *colorMapFlashTrack   = sync_get_track(rocket, "cm.flash");
-		const sync_track *colorMapOverlayTrack = sync_get_track(rocket, "cm.overlay");
-		const sync_track *colorMapColormap1Track = sync_get_track(rocket, "cm.colormap1");
-		const sync_track *colorMapColormap2Track = sync_get_track(rocket, "cm.colormap2");
-		const sync_track *colorMapColorFadeTrack = sync_get_track(rocket, "cm.colorfade");
-		const sync_track *colorMapOverlayAlphaTrack = sync_get_track(rocket, "cm.overlay_alpha");
-		const sync_track *pulseAmt2Track       = sync_get_track(rocket, "cm.pulse.amt");
-		const sync_track *pulseSpeed2Track     = sync_get_track(rocket, "cm.pulse.speed");
-		const sync_track *lensDistTrack     = sync_get_track(rocket, "cm.lensdist");
+		const sync_track *colorMapFadeTrack  = sync_get_track(rocket, "postproc:fade");
+		const sync_track *colorMapFlashTrack = sync_get_track(rocket, "postproc:flash");
 
-		const sync_track *bloomCutoffTrack = sync_get_track(rocket, "bloom.cutoff");
-		const sync_track *bloomShapeTrack  = sync_get_track(rocket, "bloom.shape");
-		const sync_track *bloomAmtTrack    = sync_get_track(rocket, "bloom.amt");
+		const sync_track *colorMapOverlayTrack      = sync_get_track(rocket, "postproc:overlay.index");
+		const sync_track *colorMapOverlayAlphaTrack = sync_get_track(rocket, "postproc:overlay.fade");
 
-		const sync_track *glitchBlockThreshTrack = sync_get_track(rocket, "glitch.blocks");
-		const sync_track *glitchLineThreshTrack = sync_get_track(rocket, "glitch.lines");
-		const sync_track *glitchOverlayTrack = sync_get_track(rocket, "glitch.overlay");
+		const sync_track *colorMapColormap1Track = sync_get_track(rocket, "postproc:colormap1");
+		const sync_track *colorMapColormap2Track = sync_get_track(rocket, "postproc:colormap2");
+		const sync_track *colorMapColorFadeTrack = sync_get_track(rocket, "postproc:colorfade");
 
-		const sync_track *flareAmountTrack = sync_get_track(rocket, "flare.amount");
+		const sync_track *pulseAmt2Track   = sync_get_track(rocket, "postproc:pulse.amt");
+		const sync_track *pulseSpeed2Track = sync_get_track(rocket, "postproc:pulse.speed");
+		const sync_track *lensDistTrack    = sync_get_track(rocket, "postproc:lensdist");
 
-		const sync_track *skyboxDesaturateTrack = sync_get_track(rocket, "skybox.desat");
-		const sync_track *skyboxTextureTrack = sync_get_track(rocket, "skybox.tex");
+		const sync_track *bloomCutoffTrack = sync_get_track(rocket, "postproc:bloom.cutoff");
+		const sync_track *bloomShapeTrack  = sync_get_track(rocket, "postproc:bloom.shape");
+		const sync_track *bloomAmtTrack    = sync_get_track(rocket, "postproc:bloom.amount");
 
-		const sync_track *dofCocScaleTrack = sync_get_track(rocket, "dof.scale");
-		const sync_track *dofFocalDistTrack = sync_get_track(rocket, "dof.fdist");
+		const sync_track *flareAmountTrack = sync_get_track(rocket, "postproc:flare.amount");
 
-		const sync_track *groundYTrack = sync_get_track(rocket, "ground.y");
+		const sync_track *skyboxDesaturateTrack = sync_get_track(rocket, "skybox:desat");
+		const sync_track *skyboxTextureTrack    = sync_get_track(rocket, "skybox:tex");
+
+		const sync_track *dofCocScaleTrack  = sync_get_track(rocket, "postproc:dof.scale");
+		const sync_track *dofFocalDistTrack = sync_get_track(rocket, "postproc:dof.fdist");
 
 		const sync_track *spheresAnimTrack = sync_get_track(rocket, "spheres.anim");
+		const sync_track *spheresAnimOffsetTrack = sync_get_track(rocket, "spheres.animOffset");
 		const sync_track *spheresDistTrack = sync_get_track(rocket, "spheres.dist");
 		const sync_track *spheresPalTrack = sync_get_track(rocket, "spheres.pal");
+
+		const sync_track *bartikkelDistortAmountTrack = sync_get_track(rocket, "metabart:distort.amount");
+		const sync_track *bartikkelDistortFreqTrack = sync_get_track(rocket, "metabart:distort.freq");
+		const sync_track *bartikkelDistortPhaseTrack = sync_get_track(rocket, "metabart:distort.phase");
 
 		Surface backbuffer   = device.getRenderTarget(0);
 
@@ -518,8 +492,6 @@ int main(int argc, char *argv[])
 		RenderTexture color1_hdr(device, letterbox_viewport.Width, letterbox_viewport.Height, 0, D3DFMT_A16B16G16R16F);
 		RenderTexture color2_hdr(device, letterbox_viewport.Width, letterbox_viewport.Height, 0, D3DFMT_A16B16G16R16F);
 		RenderTexture flare_tex(device, letterbox_viewport.Width / 4, letterbox_viewport.Height / 4, 1, D3DFMT_A16B16G16R16F);
-
-		RenderTexture logo_anim_target(device, 512, 512, 0, D3DFMT_A16B16G16R16F, D3DMULTISAMPLE_NONE, D3DUSAGE_RENDERTARGET | D3DUSAGE_AUTOGENMIPMAP);
 
 		RenderCubeTexture reflection_target(device, 512, 1, D3DFMT_A16B16G16R16F);
 		Surface reflection_depthstencil = device.createDepthStencilSurface(512, 512, D3DFMT_D24S8);
@@ -545,7 +517,6 @@ int main(int argc, char *argv[])
 		postprocess_fx->setTexture("lensdirt_tex", lensdirt_tex);
 		postprocess_fx->setTexture("vignette_tex", vignette_tex);
 
-
 		Texture noise_tex = engine::loadTexture(device, "data/noise.png");
 		postprocess_fx->setTexture("noise_tex", noise_tex);
 		postprocess_fx->setVector3("nscale", Vector3(letterbox_viewport.Width / 256.0f, letterbox_viewport.Height / 256.0f, 0.0f));
@@ -557,12 +528,14 @@ int main(int argc, char *argv[])
 		engine::ParticleStreamer particleStreamer(device);
 		Effect *particle_fx = engine::loadEffect(device, "data/particle.fx");
 
+		Effect *bartikkel_fx = engine::loadEffect(device, "data/bartikkel.fx");
+		VolumeTexture bartikkel_tex = engine::loadVolumeTexture(device, "data/bartikkel.dds");
+		bartikkel_fx->setTexture("tex", bartikkel_tex);
+
 		Mesh *skybox_x = engine::loadMesh(device, "data/skybox.x");
 		Effect *skybox_fx = engine::loadEffect(device, "data/skybox.fx");
 
 		Anim overlays = engine::loadAnim(device, "data/overlays");
-
-		Effect *mesh_fx = engine::loadEffect(device, "data/mesh.fx");
 
 		Texture con_diffuse_tex = engine::loadTexture(device, "data/Con_Diffuse_1.jpg");
 		Texture con_normal_tex = engine::loadTexture(device, "data/Con_Normal_1.jpg");
@@ -589,29 +562,36 @@ int main(int argc, char *argv[])
 		Texture corridor1_ao_tex = engine::loadTexture(device, "data/corridor1_ao.png");
 
 		Effect *lighting_fx = engine::loadEffect(device, "data/lighting.fx");
-		lighting_fx->setTexture("logo_tex", logo_anim_target);
 
 		Effect *sphere_fx = engine::loadEffect(device, "data/sphere.fx");
 		Texture kulefarger_tex = engine::loadTexture(device, "data/kulefarger.png");
 		sphere_fx->setTexture("colors_tex", kulefarger_tex);
 
-		Effect *plane_fx = engine::loadEffect(device, "data/plane.fx");
+		Surface heightmap = loadSurface(device, "data/heightmap.png");
+		engine::ParticleCloud<float> cloud;
+		std::vector<engine::Particle<float>> originalCloud;
 
-		Mesh *groundplane_x = engine::loadMesh(device, "data/groundplane.x");
-		Effect *groundplane_fx = engine::loadEffect(device, "data/groundplane.fx");
+		D3DLOCKED_RECT heightmapRect;
+		d3dErr(heightmap->LockRect(&heightmapRect, NULL, D3DLOCK_READONLY));
+		for (int y = 0; y < heightmap.getHeight(); ++y)
+			for (int x = 0; x < heightmap.getWidth(); ++x) {
+				unsigned int color = ((unsigned int*)((char*)heightmapRect.pBits + heightmapRect.Pitch * y))[x];
+				float z = ((color & 0xFF) / 255.0f) * 15;
+				if (z > 0) {
+					float xo = math::notRandf(originalCloud.size() * 3 + 0) * 0.5f - 0.25f;
+					float yo = math::notRandf(originalCloud.size() * 3 + 1) * 0.5f - 0.25f;
+					float s = math::notRandf(originalCloud.size() * 3 + 2) * 0.75f + 0.5f;
+					Vector3 pos( x - heightmap.getWidth()  * 0.5f + xo,
+					            -y + heightmap.getHeight() * 0.5f - yo,
+					             z);
 
-		Texture ground_albedo_tex = engine::loadTexture(device, "data/concrete_01_dif.png");
-		Texture ground_normal_tex = engine::loadTexture(device, "data/concrete_01_nm.png");
-		Texture ground_specular_tex = engine::loadTexture(device, "data/concrete_01_spec.png");
-
-		groundplane_fx->setTexture("albedo_tex", ground_albedo_tex);
-		groundplane_fx->setTexture("normal_tex", ground_normal_tex);
-		groundplane_fx->setTexture("specular_tex", ground_specular_tex);
-
-		Effect *logo_anim_fx = engine::loadEffect(device, "data/logo-anim.fx");
-		Anim shapes = engine::loadAnim(device, "data/shapes");
-		Anim strokes = engine::loadAnim(device, "data/strokes");
-		Anim greetings = engine::loadAnim(device, "data/greetings");
+					Vector3 p0 = Vector3(pos.x, pos.y, +pos.z) * 0.5f;
+					Vector3 p1 = Vector3(pos.x, pos.y, -pos.z) * 0.5f;
+					originalCloud.push_back(engine::Particle<float>(p0, s));
+					originalCloud.push_back(engine::Particle<float>(p1, s));
+				}
+			}
+		cloud.particles.resize(originalCloud.size());
 
 		bool dump_video = false;
 		for (int i = 1; i < argc; ++i)
@@ -643,6 +623,42 @@ int main(int argc, char *argv[])
 			sync_update(rocket, int(row), &bass_cb, (void *)stream);
 #endif
 			double beat = row / 4;
+
+			bool bartikkel = false;
+			bool metabart = false;
+			bool dof = true;
+			bool corridor = false;
+			bool sphereSphere = false;
+			bool sphereColumn = false;
+			int dustParticleCount = 0;
+			float fogDensity = 0.025f;
+			Vector3 fogColor(0, 0, 0);
+
+			int part = int(sync_get_val(partTrack, row));
+			switch (part) {
+			case 0:
+				fogColor = Vector3(1, 1, 1);
+				fogDensity = 0.05f;
+				bartikkel = true;
+				break;
+
+			case 1:
+				fogColor = Vector3(1, 1, 1);
+				fogDensity = 0.001f;
+				metabart = true;
+				break;
+
+			case 2:
+				sphereSphere = true;
+				break;
+
+			case 3:
+				fogColor = Vector3(0, 0, 0);
+				sphereColumn = true;
+				break;
+
+//				corridor = true;
+			}
 
 			double camTime = sync_get_val(cameraTimeTrack, row);
 			double camOffset = sync_get_val(cameraOffsetTrack, row);
@@ -693,41 +709,8 @@ int main(int argc, char *argv[])
 			dof_fx->setVector2("nearFar", nearFar);
 			particle_fx->setFloat("focal_distance", focal_distance);
 			particle_fx->setFloat("coc_scale", coc_scale);
-
-			bool dof = true;
-			bool reflectionPlane = false;
-			bool groundplane = false;
-			bool corridor = false;
-			bool sphereSphere = false;
-			bool sphereColumn = false;
-			int dustParticleCount = 0;
-			Vector3 fogColor(0, 0, 0);
-
-			int part = int(sync_get_val(partTrack, row));
-			switch (part) {
-			case 0:
-				groundplane = true;
-				reflectionPlane = true;
-				break;
-
-			case 1:
-				corridor = true;
-				fogColor = Vector3(0.01, 0.01, 0.01);
-				reflectionPlane = true;
-				break;
-
-			case 2:
-				sphereSphere = true;
-				reflectionPlane = true;
-				break;
-
-			case 3:
-				corridor = true;
-				fogColor = Vector3(0.01, 0.01, 0.01);
-				sphereColumn = true;
-				reflectionPlane = true;
-				break;
-			}
+			bartikkel_fx->setFloat("focal_distance", focal_distance);
+			bartikkel_fx->setFloat("coc_scale", coc_scale);
 
 #ifdef SYNC_PLAYER
 			if (part < 0)
@@ -740,27 +723,17 @@ int main(int argc, char *argv[])
 			camTarget += camOffs * float(sync_get_val(cameraShakeAmtTrack, row));
 
 			double camRoll = sync_get_val(cameraRollTrack, row) * (M_PI / 180);
+			float camFov = (float)sync_get_val(cameraFovTrack, row);
 			Matrix4x4 view;
 			D3DXMatrixLookAtLH(&view, &camPos, &camTarget, &camUp);
 			view *= Matrix4x4::rotation(Vector3(0, 0, camRoll));
 
 			Matrix4x4 world = Matrix4x4::identity();
-			Matrix4x4 proj  = Matrix4x4::projection(80.0f, float(DEMO_ASPECT), zNear, zFar);
+			Matrix4x4 proj  = Matrix4x4::projection(camFov, float(DEMO_ASPECT), zNear, zFar);
 
 			// render
 			device->BeginScene();
 			device->SetRenderState(D3DRS_SRGBWRITEENABLE, FALSE);
-
-			device.setRenderTarget(logo_anim_target.getRenderTarget(), 0);
-			device.setRenderTarget(NULL, 1);
-			device->Clear(0, 0, D3DCLEAR_ZBUFFER | D3DCLEAR_TARGET, 0xFF000000, 1.f, 0);
-
-			logo_anim_fx->setTexture("shape_tex", shapes.getTexture(int(sync_get_val(planeShapeTrack, row)) % shapes.getTextureCount()));
-			logo_anim_fx->setTexture("stroke_tex", strokes.getTexture(int(sync_get_val(planeStrokeTrack, row)) % strokes.getTextureCount()));
-			logo_anim_fx->setTexture("greetings_tex", greetings.getTexture(int(sync_get_val(planeGreetingsTrack, row)) % greetings.getTextureCount()));
-			logo_anim_fx->setFloat("time", float(fmod((sync_get_val(planeTimeTrack, row) + 0.5) / 512, 1)));
-			logo_anim_fx->setFloat("fade", float(sync_get_val(planeFadeTrack, row)));
-			drawQuad(device, logo_anim_fx, -1, -1, 2, 2);
 
 			device.setRenderTarget(color_target.getRenderTarget(), 0);
 			device.setDepthStencilSurface(depth_target.getRenderTarget());
@@ -785,13 +758,6 @@ int main(int argc, char *argv[])
 			device.setRenderTarget(gbuffer_target1.getRenderTarget(), 1);
 			// clear GBuffer
 			device->Clear(0, 0, D3DCLEAR_TARGET, 0xFF000000, 1.f, 0);
-
-			if (groundplane) {
-				Matrix4x4 world = Matrix4x4::translation(Vector3(0, float(sync_get_val(groundYTrack, row)), 0));
-
-				groundplane_fx->setMatrices(world, view, proj);
-				groundplane_fx->draw(groundplane_x);
-			}
 
 			if (corridor) {
 				for (int i = 0; i < 10; ++i) {
@@ -822,7 +788,7 @@ int main(int argc, char *argv[])
 				for (int i = 0; i < 6; ++i)
 					normalizePlane(frustum[i]);
 
-				float anim = float(sync_get_val(spheresAnimTrack, row));
+				float anim = float(sync_get_val(spheresAnimTrack, row)) + float(sync_get_val(spheresAnimOffsetTrack, row));
 				float dist = float(sync_get_val(spheresDistTrack, row));
 				float pal = float(0.5f + sync_get_val(spheresPalTrack, row)) / kulefarger_tex.getHeight();
 
@@ -852,31 +818,27 @@ int main(int argc, char *argv[])
 
 						int color_idx = int(math::notRandf(i * 3 + 2) * kulefarger_tex.getWidth());
 						float color = (0.5f + color_idx) / kulefarger_tex.getWidth();
-						spheres[i].color = Vector3(color,
-						                           pal,
-						                           0.0f);
+						spheres[i].color = Vector3(color, pal, 0.0f);
 					}
 				} else {
-					spheres.resize(3600);
+					spheres.resize(50000);
 					for (size_t i = 0; i < spheres.size(); ++i) {
 						float s = math::notRandf(i * 3 + 0) * float(M_PI * 2);
 						float t = math::notRandf(i * 3 + 1) * 2 - 1;
-						Vector3 pos = Vector3(sin(s), cos(s), i);
+						Vector3 pos = Vector3(sin(s), cos(s), i * 0.0075f);
 						Vector3 offset = normalize(Vector3(
 								sin((i % 1337) * 12.0 + anim * 0.0332),
 								cos((i % 1338) * 15.0 + anim * 0.041),
-								cos((i % 1339) * 13.0 - anim * 0.0323)
+								cos((i % 1339) * 13.0 - anim * 0.0323) * 0
 								));
 						pos += offset * dist;
-						float size = 0.2f + pow(math::notRandf(i), 5.0f) * 0.75f;
+						float size = 0.15f + pow(math::notRandf(i), 5.0f) * 0.75f;
 						spheres[i].pos = pos;
-						spheres[i].size = size * 10;
+						spheres[i].size = size * 2.5f;
 
 						int color_idx = int(math::notRandf(i * 3 + 2) * kulefarger_tex.getWidth());
 						float color = (0.5f + color_idx) / kulefarger_tex.getWidth();
-						spheres[i].color = Vector3(color,
-												   pal,
-												   0.0f);
+						spheres[i].color = Vector3(color, pal, 0.0f);
 					}
 				}
 
@@ -924,40 +886,8 @@ int main(int argc, char *argv[])
 				sphere_fx->drawPass(&particleStreamer, 1);
 			}
 
-			float size = float(sync_get_val(planeSizeTrack, row));
-			float plane_distance = float(sync_get_val(planeMoveTrack, row));
-			float plane_rot = float(sync_get_val(planeRotTrack, row));
-			int planeCount = int(sync_get_val(planeCountTrack, row));
-			const int MAX_PLANES = 4;
-			planeCount = math::clamp(planeCount, int(0), MAX_PLANES);
-			Vector3 planeOffset(float(sync_get_val(planeOffsXTrack, row)),
-			                    float(sync_get_val(planeOffsYTrack, row)),
-			                    float(sync_get_val(planeOffsZTrack, row)));
-			Vector3 planeOrigin = -(planeOffset * float(planeCount - 1)) / 2;
-
-			Matrix4x4 planeRotation = Matrix4x4::rotation(Vector3(0, 0, plane_rot * float(M_PI / 180)));
-
-			Matrix4x4 planeMatrices[MAX_PLANES];
-			D3DXVECTOR4 planeVertices[MAX_PLANES * 4];
-			for (int i = 0; i < planeCount; ++i) {
-				Matrix4x4 planeTranslation = Matrix4x4::translation(planeOrigin + planeOffset * float(i));
-				Matrix4x4 planeTransform = (planeRotation * planeTranslation) * view;
-				Vector3 v0 = mul(planeTransform, Vector3(-size, -size, plane_distance));
-				Vector3 v1 = mul(planeTransform, Vector3( size, -size, plane_distance));
-				Vector3 v2 = mul(planeTransform, Vector3(-size,  size, plane_distance));
-				Vector3 v3 = mul(planeTransform, Vector3( size,  size, plane_distance));
-
-				planeMatrices[i] = calcPlaneMatrix(v0, v1, v2);
-				planeVertices[i * 4 + 0] = D3DXVECTOR4(v1.x, v1.y, v1.z, 1);
-				planeVertices[i * 4 + 1] = D3DXVECTOR4(v3.x, v3.y, v3.z, 1);
-				planeVertices[i * 4 + 2] = D3DXVECTOR4(v2.x, v2.y, v2.z, 1);
-				planeVertices[i * 4 + 3] = D3DXVECTOR4(v0.x, v0.y, v0.z, 1);
-			}
-			lighting_fx->p->SetInt("planeCount", planeCount);
-			lighting_fx->p->SetVectorArray("planeVertices", planeVertices, 4 * planeCount);
-			lighting_fx->setFloat("planeOverbright", float(sync_get_val(planeOverbrightTrack, row)));
 			lighting_fx->setVector3("fogColor", fogColor);
-			lighting_fx->setFloat("fogDensity", 0.01f);
+			lighting_fx->setFloat("fogDensity", fogDensity);
 
 			device.setRenderTarget(color_target.getRenderTarget(), 0);
 			device.setRenderTarget(NULL, 1);
@@ -966,7 +896,6 @@ int main(int argc, char *argv[])
 			lighting_fx->setTexture("gbuffer_tex0", gbuffer_target0);
 			lighting_fx->setTexture("gbuffer_tex1", gbuffer_target1);
 			lighting_fx->setVector2("nearFar", nearFar);
-			lighting_fx->p->SetMatrixArray("planeMatrices", planeMatrices, planeCount);
 			drawQuad(device, lighting_fx, -1, -1, 2, 2);
 
 			if (dof) {
@@ -1013,48 +942,103 @@ int main(int argc, char *argv[])
 
 			device.setDepthStencilSurface(depth_target.getRenderTarget());
 
-			if (reflectionPlane) {
-				for (int i = 0; i < planeCount; ++i) {
-					Matrix4x4 world = planeRotation * Matrix4x4::translation(planeOrigin + planeOffset * float(i) + Vector3(0, 0, plane_distance));
-					plane_fx->setMatrices(world, view, proj);
-					plane_fx->setTexture("albedo_tex", logo_anim_target);
-					drawQuad(device, plane_fx, -size, -size, size * 2, size * 2);
-				}
-			}
-
-			if (dustParticleCount > 0) {
+			if (dustParticleCount > 0 || bartikkel || metabart) {
 				Matrix4x4 modelview = world * view;
 				Vector3 up(modelview._12, modelview._22, modelview._32);
 				Vector3 left(modelview._11, modelview._21, modelview._31);
-				math::normalize(up);
-				math::normalize(left);
-				particle_fx->setVector3("up", up);
-				particle_fx->setVector3("left", left);
-				particle_fx->setMatrices(world, view, proj);
-				particle_fx->setVector2("viewport", Vector2(letterbox_viewport.Width, letterbox_viewport.Height));
+				up = math::normalize(up);
+				left = math::normalize(left);
 
 				device.setRenderTarget(dof_target.getSurface(0), 0);
 
-				particleStreamer.begin();
-				for (int i = 0; i < dustParticleCount; ++i) {
-					Vector3 pos = Vector3(math::notRandf(i) * 2 - 1, math::notRandf(i + 1) * 2 - 1, math::notRandf(i + 2) * 2 - 1) * 30;
-					Vector3 offset = normalize(Vector3(
-							sin(i * 0.23 + beat * 0.0532),
-							cos(i * 0.27 + beat * 0.0521),
-							cos(i * 0.31 - beat * 0.0512)
-							));
-					pos += offset * 3;
-					float size = math::notRandf(i * 3 + 1) * 2.5f;
-					particleStreamer.add(pos, size);
-					if (!particleStreamer.getRoom()) {
-						particleStreamer.end();
-						particle_fx->draw(&particleStreamer);
+				if (dustParticleCount > 0) {
+					particle_fx->setVector3("up", up);
+					particle_fx->setVector3("left", left);
+					particle_fx->setMatrices(world, view, proj);
+					particle_fx->setVector2("viewport", Vector2(letterbox_viewport.Width, letterbox_viewport.Height));
+
+					particleStreamer.begin();
+					for (int i = 0; i < dustParticleCount; ++i) {
+						Vector3 pos = Vector3(math::notRandf(i) * 2 - 1, math::notRandf(i + 1) * 2 - 1, math::notRandf(i + 2) * 2 - 1) * 30;
+						Vector3 offset = normalize(Vector3(
+								sin(i * 0.23 + beat * 0.0532),
+								cos(i * 0.27 + beat * 0.0521),
+								cos(i * 0.31 - beat * 0.0512)
+								));
+						pos += offset * 3;
+						float size = math::notRandf(i * 3 + 1) * 2.5f;
+						particleStreamer.add(pos, size, Vector3(0, 0, 0));
+						if (!particleStreamer.getRoom()) {
+							particleStreamer.end();
+							particle_fx->draw(&particleStreamer);
+							particleStreamer.begin();
+						}
+					}
+					particleStreamer.end();
+					particle_fx->draw(&particleStreamer);
+				}
+
+				if (bartikkel || metabart) {
+					bartikkel_fx->setVector3("up", up);
+					bartikkel_fx->setVector3("left", left);
+					bartikkel_fx->setMatrices(world, view, proj);
+					bartikkel_fx->setFloat("fogDensity", fogDensity);
+					bartikkel_fx->setVector2("viewport", Vector2(letterbox_viewport.Width, letterbox_viewport.Height));
+
+					if (bartikkel) {
 						particleStreamer.begin();
+						for (int i = 0; i < 50000; ++i) {
+							Vector3 pos = Vector3(math::notRandf(i) * 2 - 1, math::notRandf(i + 1) * 2 - 1, (i / 50000.0f) * 2 - 1) * 100;
+							Vector3 offset = normalize(Vector3(
+								sin(i * 0.23 + beat * 0.0532),
+								cos(i * 0.27 + beat * 0.0521),
+								cos(i * 0.31 - beat * 0.0512)
+								));
+							pos += offset * 3;
+							float size = 0.75f + math::notRandf(i * 3 + 1) * 0.5f;
+							particleStreamer.add(pos, size, Vector3(0, 0, 0));
+							if (!particleStreamer.getRoom()) {
+								particleStreamer.end();
+								bartikkel_fx->draw(&particleStreamer);
+								particleStreamer.begin();
+							}
+						}
+						particleStreamer.end();
+						bartikkel_fx->draw(&particleStreamer);
+					}
+
+					if (metabart) {
+						float distortAmount = (float)sync_get_val(bartikkelDistortAmountTrack, row);
+						float distortFreq = (float)sync_get_val(bartikkelDistortFreqTrack, row);
+						float distortPhase = (float)sync_get_val(bartikkelDistortPhaseTrack, row);
+						float distortPhaseX = distortPhase;
+						float distortPhaseY = distortPhase * 1.1f;
+						float distortPhaseZ = distortPhase * 1.3f;
+
+						assert(originalCloud.size() == cloud.particles.size());
+						for (int i = 0; i < originalCloud.size(); ++i) {
+							auto p = originalCloud[i];
+							p.pos *= 1.0f + (sin(p.pos.x * distortFreq + distortPhaseX) + sin(p.pos.y * distortFreq + distortPhaseY) + sin(p.pos.z * distortFreq + distortPhaseZ)) * distortAmount;
+							cloud.particles[i] = p;
+						}
+
+						cloud.sort(Vector3(modelview._13, modelview._23, modelview._33));
+						particleStreamer.begin();
+
+						for (engine::ParticleCloud<float>::ParticleContainer::const_iterator it = cloud.particles.begin(); it != cloud.particles.end(); ++it){
+							particleStreamer.add(it->pos, it->data, Vector3(0, 0, 0));
+							if (!particleStreamer.getRoom()) {
+								particleStreamer.end();
+								bartikkel_fx->draw(&particleStreamer);
+								particleStreamer.begin();
+							}
+						}
+						particleStreamer.end();
+						bartikkel_fx->draw(&particleStreamer);
 					}
 				}
-				particleStreamer.end();
-				particle_fx->draw(&particleStreamer);
 			}
+
 
 			device.setRenderTarget(fxaa_target.getSurface(0), 0);
 			device.setRenderTarget(color1_hdr.getSurface(), 1);
@@ -1148,12 +1132,9 @@ int main(int argc, char *argv[])
 			postprocess_fx->setTexture("overlay_tex", overlays.getTexture(int(sync_get_val(colorMapOverlayTrack, row)) % overlays.getTextureCount()));
 			postprocess_fx->setTexture("bloom_tex", color1_hdr);
 			postprocess_fx->setTexture("flare_tex", flare_tex);
-			postprocess_fx->setFloat("block_thresh", float(sync_get_val(glitchBlockThreshTrack, row)));
-			postprocess_fx->setFloat("line_thresh", float(sync_get_val(glitchLineThreshTrack, row)));
-			postprocess_fx->setFloat("overlayGlitch", float(sync_get_val(glitchOverlayTrack, row)));
 
 			postprocess_fx->setFloat("flare_amount", float(sync_get_val(flareAmountTrack, row)));
-			postprocess_fx->setFloat("distCoeff", float(sync_get_val(lensDistTrack, row)));
+			postprocess_fx->setFloat("distCoeff", float(pow(sync_get_val(lensDistTrack, row), 2)));
 
 			float bloom_shape = float(sync_get_val(bloomShapeTrack, row));
 			float bloom_weight[7];
@@ -1211,11 +1192,6 @@ int main(int argc, char *argv[])
 					case 'O':
 						log::printf("reloading overlays");
 						overlays = engine::loadAnim(device, "data/overlays");
-						break;
-
-					case 'P':
-						shapes = engine::loadAnim(device, "data/shapes");
-						strokes = engine::loadAnim(device, "data/strokes");
 						break;
 					}
 				}
