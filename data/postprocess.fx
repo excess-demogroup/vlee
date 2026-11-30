@@ -79,8 +79,8 @@ sampler overlay_samp = sampler_state {
 	MipFilter = LINEAR;
 	MinFilter = LINEAR;
 	MagFilter = LINEAR;
-	AddressU = CLAMP;
-	AddressV = CLAMP;
+	AddressU = BORDER;
+	AddressV = BORDER;
 	sRGBTexture = TRUE;
 };
 
@@ -201,67 +201,43 @@ float srgb_decode(float v)
 		return pow((v + 0.055) / 1.055, 2.4);
 }
 
+float3 posterize(float3 v, int3 levels)
+{
+	float3 value = v * levels;
+	float3 vfract = frac(value);
+	float3 vfloor = floor(value);
+	float3 fw = fwidth(value) * 0.5;
+	return (vfloor + smoothstep(0.5 - fw, 0.5 + fw, vfract)) / levels;
+}
+
 float4 pixel(VS_OUTPUT In, float2 vpos : VPOS) : COLOR
 {
-	float2 block = floor(vpos / 16);
-	float2 uv_noise = block / 64;
-	uv_noise += floor(dist_offset * uv_noise) / 64;
-
 	float haspect = viewport.x / viewport.y;
 	float r2 = dot(In.npos, In.npos);
 	float f = (1 + r2 * (2 * distCoeff * sqrt(r2))) / (1 + distCoeff * 4);
 	float2 pos = f * (In.uv - 0.5) + 0.5;
 
-	float2 pos2 = pos;
-
-	float dist = pow(2 * distance(In.uv, float2(0.5, 0.5)), 2);
-	const float sep = 0.03;
-	float2 end = (pos - 0.5) * (1 - dist * sep * 2) + 0.5;
-
-	// glitch some blocks and lines
-	if (tex2D(noise_samp, uv_noise).r < block_thresh ||
-	    tex2D(noise_samp, float2(uv_noise.y, 0)).r < line_thresh) {
-		float2 dist = (frac(uv_noise) - 0.5) * 0.3;
-		pos += dist * 0.1;
-		end += dist * 0.12;
-	}
-
-	int samples = clamp(int(length(viewport * (end - pos) / 2)), 3, 8);
-	float3 col = sample_spectrum(color_samp, pos, end, samples, 0);
+	float3 col = tex2Dlod(color_samp, float4(pos, 0, 0)).rgb;
 
 	float dirt = srgb_decode(tex2Dlod(lensdirt_samp, float4(pos, 0, 0)));
 	col += sample_bloom(pos) * dirt;
 	col += sample_lensflare(pos) * dirt;
-	col *= 1 - tex2Dlod(vignette_samp, float4(pos, 0, 0)).a;
 
-	col = color_correct(col);
+	col *= fade;
 
 	// blend overlay
-	float4 o = tex2D(overlay_samp, lerp(pos2, pos, overlayGlitch));
+	float4 o = tex2D(overlay_samp, pos);
 	col = lerp(col, o.rgb, o.a * overlay_alpha);
 
-	// loose luma for some blocks
-	if (tex2D(noise_samp, -uv_noise).r < block_thresh)
-		col.rgb = col.ggg;
-
-	// discolor block lines
-	if (tex2D(noise_samp, float2(uv_noise.y, 0.0)).r * 2.75 < line_thresh)
-		col.rgb = float3(0, dot(col.rgb, float3(1, 1, 1)), 0);
-	if (tex2D(noise_samp, float2(0.5 - uv_noise.y, 0.0)).r * 3 < line_thresh)
-		col.rgb = float2(0, dot(col.rgb, float3(1, 1, 1))).yxy;
-
-	// interleave lines in some blocks
-	if (tex2D(noise_samp, float2(0.5 - uv_noise.x, uv_noise.y)).r * 1.5 < block_thresh ||
-	    tex2D(noise_samp, float2(0, uv_noise.y)).r * 2.5 < line_thresh)
-	{
-		col.rgb *= tex2Dlod(spectrum_samp2, float4(vpos.y / 3, 0, 0, 0)).rgb * 1.25;
-	}
-
 	// apply flashes
-	col = col * fade + flash;
+	col += flash;
 
 	// a tad of noise makes everything look cooler
-	col += (tex2D(noise_samp, In.uv * nscale + noffs) - 0.5) * (1.0 / 8);
+	col += (tex2D(noise_samp, In.uv * nscale + noffs).r - 0.5) * (1.0 / 2);
+
+	col = posterize(col.ggg, int3(3, 3, 3));
+
+	col *= 1 - tex2Dlod(vignette_samp, float4(pos, 0, 0)).a * 0.5;
 
 	return float4(col, 1);
 }
